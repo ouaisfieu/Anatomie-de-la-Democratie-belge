@@ -1,12 +1,13 @@
 import type { Article } from '../types';
 
-import contentRapport from '../content/Etat_de_droit_et_Particratie_Consulaire_en_Belgique___Rapport_d\'Analyse_Prospective.md?raw';
-import contentHemicycle from '../content/De_l\'Hemicycle_aux_Quartiers_Generaux___La_Metamorphose_de_la_Democratie_Belge.md?raw';
+import contentRapport from '../content/rapport-analyse-prospective.md?raw';
+import contentHemicycle from '../content/hemicycle-quartiers-generaux.md?raw';
 import contentPouvoirAgir from '../content/pouvoir-agir-citoyen.md?raw';
-import contentTrajectoire from '../content/Democratie_belge___Particratie_et_Etat_de_droit.md?raw';
-import contentDossier from '../content/compass_artifact_wf-95c82621-20f2-462d-b514-6efbd09cd195_text_markdown.md?raw';
+import contentTrajectoire from '../content/trajectoire-democratique.md?raw';
+import contentDossier from '../content/democratie-en-question.md?raw';
 
-function estimateReadingTime(content: string): number {
+function estimateReadingTime(content: string | undefined): number {
+  if (!content) return 10;
   const words = content.split(/\s+/).length;
   return Math.ceil(words / 250);
 }

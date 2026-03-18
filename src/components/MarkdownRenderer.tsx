@@ -88,60 +88,70 @@ function renderInline(text: string, enableGlossary: boolean): React.ReactNode[] 
   return parts;
 }
 
-function processGlossaryTerms(text: string, enabled: boolean, baseKey: number): React.ReactNode[] {
-  if (!enabled || !text.trim()) return [text];
-
-  const termMap = new Map<string, string>();
+const glossaryLookup = (() => {
+  const entries: { lower: string; id: string; definition: string }[] = [];
   for (const term of glossaryTerms) {
     const lower = term.term.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
     if (lower.length >= 6) {
-      termMap.set(lower, term.id);
+      entries.push({ lower, id: term.id, definition: term.definition?.slice(0, 120) || '' });
+    }
+  }
+  return entries.sort((a, b) => b.lower.length - a.lower.length);
+})();
+
+function processGlossaryTerms(text: string, enabled: boolean, baseKey: number): React.ReactNode[] {
+  if (!enabled || !text.trim()) return [text];
+
+  const normalized = text.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+
+  const matches: { start: number; end: number; id: string; definition: string }[] = [];
+  const used = new Uint8Array(text.length);
+
+  for (const entry of glossaryLookup) {
+    let searchFrom = 0;
+    while (searchFrom < normalized.length) {
+      const pos = normalized.indexOf(entry.lower, searchFrom);
+      if (pos === -1) break;
+      const end = pos + entry.lower.length;
+      let overlap = false;
+      for (let k = pos; k < end; k++) {
+        if (used[k]) { overlap = true; break; }
+      }
+      if (!overlap) {
+        matches.push({ start: pos, end, id: entry.id, definition: entry.definition });
+        for (let k = pos; k < end; k++) used[k] = 1;
+      }
+      searchFrom = end;
     }
   }
 
-  const sortedTerms = [...termMap.entries()].sort((a, b) => b[0].length - a[0].length);
+  if (matches.length === 0) return [text];
+
+  matches.sort((a, b) => a.start - b.start);
+
   const results: React.ReactNode[] = [];
-  let remaining = text;
-  let idx = 0;
+  let cursor = 0;
 
-  outer:
-  while (remaining.length > 0) {
-    const lowerRemaining = remaining.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-
-    for (const [termLower, termId] of sortedTerms) {
-      const pos = lowerRemaining.indexOf(termLower);
-      if (pos === 0) {
-        const matched = remaining.slice(0, termLower.length);
-        results.push(
-          <Link
-            key={`g${baseKey}-${idx}`}
-            to={`/glossaire#${termId}`}
-            className="text-sage-300/80 underline decoration-dotted decoration-sage-300/30 underline-offset-2 hover:text-sage-300 hover:decoration-sage-300/60 transition-colors"
-            title={glossaryTerms.find(t => t.id === termId)?.definition?.slice(0, 120)}
-          >
-            {matched}
-          </Link>
-        );
-        remaining = remaining.slice(termLower.length);
-        idx++;
-        continue outer;
-      }
+  for (let i = 0; i < matches.length; i++) {
+    const m = matches[i];
+    if (m.start > cursor) {
+      results.push(text.slice(cursor, m.start));
     }
+    results.push(
+      <Link
+        key={`g${baseKey}-${i}`}
+        to={`/glossaire#${m.id}`}
+        className="text-sage-300/80 underline decoration-dotted decoration-sage-300/30 underline-offset-2 hover:text-sage-300 hover:decoration-sage-300/60 transition-colors"
+        title={m.definition}
+      >
+        {text.slice(m.start, m.end)}
+      </Link>
+    );
+    cursor = m.end;
+  }
 
-    let nextMatch = remaining.length;
-    for (const [termLower] of sortedTerms) {
-      const lwr = remaining.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-      const p = lwr.indexOf(termLower);
-      if (p > 0 && p < nextMatch) {
-        nextMatch = p;
-      }
-    }
-
-    results.push(remaining.slice(0, nextMatch));
-    remaining = remaining.slice(nextMatch);
-    idx++;
-
-    if (idx > 200) break;
+  if (cursor < text.length) {
+    results.push(text.slice(cursor));
   }
 
   return results;
@@ -294,7 +304,7 @@ function parseContent(content: string): Block[] {
 }
 
 export function MarkdownRenderer({ content, enableGlossary = true, enableCriticalHighlight = true, criticalKeywords = [] }: Props) {
-  const blocks = useMemo(() => parseContent(content), [content]);
+  const blocks = useMemo(() => content ? parseContent(content) : [], [content]);
 
   return (
     <div className="article-content">
